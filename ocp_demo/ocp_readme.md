@@ -1,248 +1,76 @@
 # O: Open/Closed Principle (OCP)
 
-> **Open for extension, closed for modification.**
-> Add new features by adding new code, not by editing code that already works.
+> **Open for extension, closed for modification.** Add new features by adding new code, not by editing code that already works.
 
-## Folder structure
+## Explanation
 
-```
-solid/
-└── ocp_demo/
-    ├── README.md
-    ├── before/                  (if-else version, breaks OCP)
-    │   ├── FeeCalculator.java
-    │   └── Main.java
-    └── after/                   (interface version, follows OCP)
-        ├── FeePolicy.java
-        ├── RegularFee.java
-        ├── MeritScholarshipFee.java
-        ├── SiblingDiscountFee.java
-        ├── FeeCalculator.java
-        └── Main.java
-```
+When a new requirement arrives, you should be able to satisfy it by **adding** something new, not by **opening and changing** code that is already tested and working.
 
-**Run either version:**
+The usual warning sign is a growing chain of if-else (or switch) checks on a "type", where every new type means editing the same method again. Every edit risks breaking the old cases, and the method keeps growing.
 
-```bash
-cd before        # or: cd after
-javac *.java
-java Main
-```
+The fix is to give each case its own small class, all following the same contract (in Java, an **interface**: a list of methods a class promises to have). The main code then talks only to the contract and never needs to know the specific cases. A new case becomes a new class.
 
-## 1. Picture it first
+## Real-life example
 
 Your laptop has a USB port. You plug in a new device (mouse, pendrive, fan) and it just works. Nobody opens the laptop and rewires the motherboard for each new device.
 
 - **Open for extension:** you can keep adding new devices.
 - **Closed for modification:** the laptop itself stays untouched.
 
-## 2. One new Java tool: `interface`
+## Example in this demo: tuition fee calculator
 
-OCP needs an **interface**. It's a contract: a list of method names a class promises to have. Like the USB port shape: any device with that plug fits.
+**Files in the demo**
 
-```java
-public interface FeePolicy {
-    double calculate(double baseFee);   // no body, just the promise
-}
-```
+- before: FeeCalculator, Main
+- after: FeePolicy, RegularFee, MeritScholarshipFee, SiblingDiscountFee, FeeCalculator, Main
 
-A class that signs the contract uses `implements` and must write the method body.
+A university calculates tuition from a base fee of 50000: regular students pay full, merit scholarship gets 50% off, and sibling discount gets 20% off.
 
-## 3. The bad version (`before/`)
+**Before (breaks OCP).** One calculator method checks the student type as a text and uses an if-else chain: if "regular" it returns the full fee, else if "merit" it takes 50% off, else if "sibling" it takes 20% off, otherwise it returns the full fee. The results are 50000, 25000 and 40000.
 
-A university calculates tuition: regular pays full, merit scholarship gets 50% off, sibling discount gets 20% off.
+It works, but then the university announces a **need-based discount (30% off)**. You must open that method and add another branch. This hurts because:
 
-```java
-// before/FeeCalculator.java
-public class FeeCalculator {
+- You edit code that already worked. One typo and merit or sibling fees break.
+- Every new type makes the chain longer.
+- Everyone's changes land in the same method, so teammates clash.
+- A typo in the type text, like "Merit" with a capital M, matches nothing and silently falls to the last branch. The student is charged the **full fee** with no error to warn you.
 
-    public double calculateFee(String type, double baseFee) {
-        if (type.equals("regular")) {
-            return baseFee;
-        } else if (type.equals("merit")) {
-            return baseFee * 0.5;      // 50% off
-        } else if (type.equals("sibling")) {
-            return baseFee * 0.8;      // 20% off
-        } else {
-            return baseFee;
-        }
-    }
-}
-```
+**After (follows OCP).** Each fee rule becomes its own class that follows the same contract:
 
-```java
-// before/Main.java
-public class Main {
-    public static void main(String[] args) {
-        FeeCalculator calculator = new FeeCalculator();
-        double baseFee = 50000;
+- **FeePolicy** is the contract: "give me a base fee and I'll return the final fee."
+- **RegularFee**, **MeritScholarshipFee** and **SiblingDiscountFee** each follow the contract in their own way.
+- **FeeCalculator** no longer knows any specific rule. It just asks whichever policy it is given.
+- **Main** chooses which policy to use.
 
-        System.out.println("Regular: " + calculator.calculateFee("regular", baseFee));
-        System.out.println("Merit  : " + calculator.calculateFee("merit", baseFee));
-        System.out.println("Sibling: " + calculator.calculateFee("sibling", baseFee));
-    }
-}
-```
+The results are the same as before: 50000, 25000 and 40000.
 
-Output:
+**Adding the need-based discount now.** Create one new class, **NeedBasedFee**, that follows the contract and takes 30% off, then add one line in Main to use it. The result is 35000.
 
-```
-Regular: 50000.0
-Merit  : 25000.0
-Sibling: 40000.0
-```
-
-## 4. What's wrong with it?
-
-The university announces a new **need-based discount (30% off)**. You must open `calculateFee()` and add another `else if`.
-
-Why that hurts:
-
-- You edit code that was already working and tested. One typo and merit or sibling fees break.
-- Every new type makes the chain longer. After 10 types it's a mess.
-- Everyone's changes land in this one method, so teammates clash.
-
-**Smell to remember:** a growing if-else/switch chain where each new type means editing it again.
-
-## 5. The fix (`after/`)
-
-Each fee rule becomes its own class that signs the `FeePolicy` contract.
-
-```java
-// after/FeePolicy.java
-public interface FeePolicy {
-    double calculate(double baseFee);
-}
-```
-
-```java
-// after/RegularFee.java
-public class RegularFee implements FeePolicy {
-
-    @Override
-    public double calculate(double baseFee) {
-        return baseFee;
-    }
-}
-```
-
-```java
-// after/MeritScholarshipFee.java
-public class MeritScholarshipFee implements FeePolicy {
-
-    @Override
-    public double calculate(double baseFee) {
-        return baseFee * 0.5;      // 50% off
-    }
-}
-```
-
-```java
-// after/SiblingDiscountFee.java
-public class SiblingDiscountFee implements FeePolicy {
-
-    @Override
-    public double calculate(double baseFee) {
-        return baseFee * 0.8;      // 20% off
-    }
-}
-```
-
-The calculator no longer knows any specific rule. It just asks whichever policy it's given:
-
-```java
-// after/FeeCalculator.java
-public class FeeCalculator {
-
-    public double calculateFee(FeePolicy policy, double baseFee) {
-        return policy.calculate(baseFee);
-    }
-}
-```
-
-```java
-// after/Main.java
-public class Main {
-    public static void main(String[] args) {
-        FeeCalculator calculator = new FeeCalculator();
-        double baseFee = 50000;
-
-        System.out.println("Regular: " + calculator.calculateFee(new RegularFee(), baseFee));
-        System.out.println("Merit  : " + calculator.calculateFee(new MeritScholarshipFee(), baseFee));
-        System.out.println("Sibling: " + calculator.calculateFee(new SiblingDiscountFee(), baseFee));
-    }
-}
-```
-
-The output is identical to `before/`. Behavior didn't change, only the structure did.
-
-## 6. The payoff: adding the need-based discount
-
-**Create one new file.** Nothing existing is edited:
-
-```java
-// after/NeedBasedFee.java  (NEW file)
-public class NeedBasedFee implements FeePolicy {
-
-    @Override
-    public double calculate(double baseFee) {
-        return baseFee * 0.7;      // 30% off
-    }
-}
-```
-
-Then use it in `Main` with one extra line:
-
-```java
-System.out.println("Need-based: " + calculator.calculateFee(new NeedBasedFee(), baseFee));
-```
-
-Output now ends with:
-
-```
-Need-based: 35000.0
-```
-
-| File | Touched? |
+| What | Touched? |
 | --- | --- |
-| `FeeCalculator.java` | No |
-| `RegularFee`, `MeritScholarshipFee`, `SiblingDiscountFee` | No |
-| `FeePolicy.java` | No |
-| `NeedBasedFee.java` | New file |
-| `Main.java` | One new line (it's where you pick which policy to use) |
+| FeeCalculator | No |
+| FeePolicy | No |
+| Regular, Merit, Sibling policies | No |
+| NeedBasedFee | New class |
+| Main | One new line (it's where you choose the policy) |
 
 The working logic stayed **closed**, and the system stayed **open** for the new type.
 
-## 7. Before vs after at a glance
+**Before vs after**
 
-| | `before/` | `after/` |
+| | Before | After |
 | --- | --- | --- |
-| New discount type | Edit the `if-else` in `FeeCalculator` | Add a new class |
+| New discount type | Edit the if-else chain | Add a new class |
 | Risk to old types | Yes, same method | No, separate classes |
-| Typo in type name (`"Merit"`) | Silently charges full fee | Compile error (no strings to mistype) |
-| Adding 10 more types | Giant chain | 10 small files |
+| Typo in type name | Silently charges full fee | Not possible, no text to mistype |
+| 10 more types | A giant chain | 10 small classes |
 
-## 8. Common confusions
+## How to spot a violation
 
-- OCP doesn't mean you never edit any file. Somewhere (here, `Main`) you still choose which policy to use. What you avoid is editing the logic that already works.
+- An if-else or switch on a type or text that grows with every new case.
+- "To add X, I have to edit the same method again."
+
+## Common confusions
+
+- OCP doesn't mean you never edit any file. Somewhere (here, Main) you still choose which policy to use. What you avoid is editing the logic that already works.
 - Don't make interfaces for everything. Use OCP when you see a growing if-else on "type" that will keep getting new cases.
-
-## 9. Self-check
-
-Spot an OCP violation when you see:
-
-- an `if-else` / `switch` on a type or string that grows with every new case
-- "to add X, I have to edit the same method again"
-
-## 10. Practice
-
-1. In `before/`, someone types `"Merit"` (capital M) instead of `"merit"`. What fee comes out, and why is that dangerous?
-2. A new "Sports quota" waiver (60% off) arrives. In `after/`, which files do you create or edit?
-
-<details>
-<summary>Answers</summary>
-
-1. It matches nothing, so it falls to the last `else` and returns the **full fee (50000.0)**. The student is overcharged and there is no error to warn you.
-2. Create `SportsQuotaFee.java` (implements `FeePolicy`, returns `baseFee * 0.4`) and add one line in `Main`. `FeeCalculator`, `FeePolicy` and the other policies stay untouched.
-
-</details>
